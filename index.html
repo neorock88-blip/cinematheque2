@@ -56,6 +56,9 @@ textarea{width:100%;resize:vertical}
 .res .info{flex:1;min-width:0;font-size:13px}
 .warn{background:#422006;border:1px solid #a16207;color:#fde68a;padding:10px;border-radius:8px;font-size:12px;margin-bottom:10px;line-height:1.4}
 </style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -68,13 +71,64 @@ const SEED=[{"id": 1, "title": "Wayne's World Collection", "originalTitle": "Way
 const A={
   movies:[], view:'list', sel:null, q:'', filter:'Tous', results:[], loading:false, scanning:false, reader:null,
 
+  user:null, synced:false,
+
   init(){
-    const s=localStorage.getItem('cine_v3');
-    this.movies = s ? JSON.parse(s) : SEED.slice();
+    try{
+      firebase.initializeApp({
+        apiKey:"AIzaSyAj3IHdVjjAHUsLWAfgZdSjB73ifPu4j-8",
+        authDomain:"cinematheque-39bef.firebaseapp.com",
+        databaseURL:"https://cinematheque-39bef-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId:"cinematheque-39bef",
+        storageBucket:"cinematheque-39bef.firebasestorage.app",
+        messagingSenderId:"1035829449862",
+        appId:"1:1035829449862:web:a6e39f11ceb53879d5ed07"
+      });
+    }catch(e){}
+    firebase.auth().onAuthStateChanged(u=>{
+      this.user=u;
+      if(u) this.listen(); else { this.movies=[]; this.synced=false; this.render(); }
+    });
     this.render();
-    this.loadPosters();
   },
-  save(){ localStorage.setItem('cine_v3', JSON.stringify(this.movies)); },
+
+  signIn(){
+    const p=new firebase.auth.GoogleAuthProvider();
+    firebase.auth().signInWithPopup(p).catch(()=>{
+      firebase.auth().signInWithRedirect(p);
+    });
+  },
+
+  signOut(){ firebase.auth().signOut(); },
+
+  listen(){
+    if(this._off) return;
+    setStatus('Connexion a la base...');
+    this._off=firebase.database().ref('films').on('value',snap=>{
+      const v=snap.val();
+      if(v===null && !this.synced){
+        this.synced=true;
+        setStatus('Premier demarrage : envoi de la collection...');
+        const o={}; SEED.forEach(m=>{o[m.id]=m;});
+        firebase.database().ref('films').set(o)
+          .then(()=>setStatus('Collection enregistree en ligne'))
+          .catch(e=>setStatus('Envoi impossible : '+e.message,true));
+        return;
+      }
+      this.synced=true;
+      this.movies=v?Object.keys(v).map(k=>v[k]):[];
+      this.render();
+      this.loadPosters();
+    },e=>setStatus('Base inaccessible : '+e.message,true));
+  },
+
+  save(m){
+    if(!this.user) return Promise.resolve();
+    const db=firebase.database();
+    if(m) return db.ref('films/'+m.id).set(m).catch(e=>setStatus('Sauvegarde impossible : '+e.message,true));
+    const o={}; this.movies.forEach(x=>{o[x.id]=x;});
+    return db.ref('films').set(o).catch(e=>setStatus('Sauvegarde impossible : '+e.message,true));
+  },
 
   cleanTitle(t){
     return t.normalize('NFD').replace(/[\u0300-\u036f]/g,'')
@@ -158,7 +212,7 @@ const A={
 
   setFormat(f){
     if(!this.sel) return;
-    this.sel.format=f; this.newFormat=f; this.save(); this.render();
+    this.sel.format=f; this.newFormat=f; this.save(this.sel); this.render();
   },
 
   visible(){
@@ -184,7 +238,7 @@ const A={
   renderList(){
     const list=this.visible();
     const lent=this.movies.filter(m=>m.isBorrowed).length;
-    return '<header><h1>Ma Cinematheque</h1><div class="sub">'+this.movies.length+' titres'+(lent?' &middot; '+lent+' prete(s)':'')+' &middot; v8</div></header>'+
+    return '<header><h1>Ma Cinematheque</h1><div class="sub">'+this.movies.length+' titres'+(lent?' &middot; '+lent+' prete(s)':'')+' &middot; v9 en ligne</div></header>'+
     '<div class="wrap">'+
       '<div class="bar">'+
         '<input id="q" placeholder="Rechercher..." value="'+esc(this.q)+'">'+
@@ -201,7 +255,10 @@ const A={
         '<div class="bar">'+
           '<button onclick="A.exportData()" style="flex:1">Exporter</button>'+
           '<button class="ghost" onclick="A.importData()" style="flex:1">Importer</button>'+
-        '</div></div>'+
+        '</div>'+
+        '<div class="row" style="margin-top:10px;color:#94a3b8">Synchronise en ligne'+(this.user&&this.user.email?' &middot; '+esc(this.user.email):'')+'</div>'+
+        '<button class="ghost" style="width:100%;margin-top:8px" onclick="A.signOut()">Se deconnecter</button>'+
+        '</div>'+
     '</div>';
   },
 
@@ -357,10 +414,22 @@ const A={
       '<div class="hint">Cadrez le code-barres du boitier</div></div>';
   },
 
+  renderLogin(){
+    return '<header><h1>Ma Cinematheque</h1><div class="sub">Collection Blu-ray, 4K et DVD</div></header>'+
+      '<div class="wrap">'+
+      '<div class="sec" style="margin-top:24px">'+
+        '<h3>Connexion</h3>'+
+        '<div class="row" style="margin-bottom:12px">Connecte-toi avec ton compte Google pour retrouver ta collection sur tous tes appareils.</div>'+
+        '<button style="width:100%" onclick="A.signIn()">Se connecter avec Google</button>'+
+      '</div></div>';
+  },
+
   render(){
     const r=document.getElementById('app');
     if(this.scanning){ r.innerHTML=this.renderScan(); return; }
     if(this.view==='lookup') r.innerHTML=this.renderLookup();
+    else if(!this.user) r.innerHTML=this.renderLogin();
+    else if(!this.synced) r.innerHTML='<header><h1>Ma Cinematheque</h1><div class="sub">Chargement...</div></header><div class="wrap"><div class="empty">Lecture de ta collection...</div></div>';
     else if(this.view==='list') r.innerHTML=this.renderList();
     else if(this.view==='detail') r.innerHTML=this.renderDetail();
     else r.innerHTML=this.renderAdd();
@@ -385,22 +454,22 @@ const A={
   setFilter(f){ this.filter=f; this.render(); },
   go(v){ this.view=v; this.results=[]; this.render(); window.scrollTo(0,0); },
   open(id){ this.sel=this.movies.find(m=>m.id===id); this.view='detail'; this.render(); window.scrollTo(0,0); },
-  rate(s){ this.sel.rating=(this.sel.rating===s?0:s); this.save(); this.render(); },
+  rate(s){ this.sel.rating=(this.sel.rating===s?0:s); this.save(this.sel); this.render(); },
   lend(){
     const w=document.getElementById('who').value.trim();
     if(!w) return;
     this.sel.isBorrowed=true; this.sel.borrowedBy=w;
     this.sel.borrowDate=document.getElementById('when').value.trim();
-    this.save(); this.render();
+    this.save(this.sel); this.render();
   },
-  returnIt(){ this.sel.isBorrowed=false; this.sel.borrowedBy=''; this.sel.borrowDate=''; this.save(); this.render(); },
+  returnIt(){ this.sel.isBorrowed=false; this.sel.borrowedBy=''; this.sel.borrowDate=''; this.save(this.sel); this.render(); },
   async findPoster(){
     const q=document.getElementById('pq').value.trim();
     if(!q) return;
     setStatus('Recherche de l\'affiche...');
     const u=await this.posterByTitle({title:q,year:''});
     setStatus('');
-    if(u){ this.sel.poster=u; this.sel.noPoster=false; this.save(); this.render(); }
+    if(u){ this.sel.poster=u; this.sel.noPoster=false; this.save(this.sel); this.render(); }
     else setStatus('Aucune affiche trouvee pour "'+q+'"',true);
   },
   exportData(){
@@ -446,14 +515,14 @@ const A={
       if(dup && !confirm('Ce code est deja associe a "'+dup.title+'". L\'attribuer quand meme a ce film ?')) return;
     }
     this.sel.barcode=v;
-    this.save();
+    this.save(this.sel);
     alert(v?'Code-barres enregistre : '+v:'Code-barres efface');
     this.render();
   },
 
-  saveNote(){ this.sel.notes=document.getElementById('nt').value; this.save(); alert('Note enregistree'); },
+  saveNote(){ this.sel.notes=document.getElementById('nt').value; this.save(this.sel); alert('Note enregistree'); },
   del(){ if(!confirm('Supprimer "'+this.sel.title+'" ?'))return;
-    this.movies=this.movies.filter(m=>m.id!==this.sel.id); this.save(); this.go('list'); },
+    const gone=this.sel.id; this.movies=this.movies.filter(m=>m.id!==gone); if(this.user) firebase.database().ref('films/'+gone).remove(); this.go('list'); },
 
   async search(){
     const el=document.getElementById('sq');
@@ -487,7 +556,7 @@ const A={
         watched:false, isBorrowed:false, borrowedBy:'', borrowDate:'',
         poster:d.poster_path?'https://image.tmdb.org/t/p/w342'+d.poster_path:null
       };
-      this.movies.push(nm); this.pendingBarcode=''; this.save(); this.open(nm.id);
+      this.movies.push(nm); this.pendingBarcode=''; this.save(nm); this.open(nm.id);
     }catch(e){ alert('Ajout impossible'); }
   },
 
