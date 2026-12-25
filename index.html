@@ -31,13 +31,23 @@ button.ok{background:#15803d}
 .chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:10px;-webkit-overflow-scrolling:touch}
 .chip{background:#1e293b;border:1px solid #334155;padding:6px 12px;border-radius:999px;font-size:13px;white-space:nowrap;cursor:pointer}
 .chip.on{background:#0891b2;border-color:#0891b2;color:#fff}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px}
-.card{position:relative;border-radius:8px;overflow:hidden;background:#1e293b;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}
+.card{position:relative;border-radius:10px;overflow:hidden;background:#1e293b;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.45);transition:transform .12s}
+.card:active{transform:scale(.97)}
 .card .ph{aspect-ratio:2/3;display:flex;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(160deg,#1e3a8a,#5b21b6);padding:8px;text-align:center;font-size:11px;line-height:1.3}
 .card img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
-.card .cap{padding:6px;font-size:11px;line-height:1.3;height:44px;overflow:hidden}
-.badge{position:absolute;top:5px;left:5px;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px;background:rgba(0,0,0,.75)}
-.b4k{color:#fbbf24}.bbr{color:#60a5fa}.bdvd{color:#94a3b8}
+.card .cap{padding:7px 7px 8px;font-size:11px;line-height:1.25}
+.card .cap .t{height:28px;overflow:hidden;font-weight:600;color:#e2e8f0}
+.card .cap .mt{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:10px;color:#94a3b8;white-space:nowrap}
+.card .cap .mt .st{color:#fbbf24}
+.card .cap .mt .sv{color:#4ade80}
+.card .cap .mt .gc{display:inline-flex;gap:1px;align-items:center;height:10px}
+.card .cap .mt .gc i{display:block;width:1px;height:10px;background:#22d3ee;border-radius:.5px}
+.card .cap .mt .gc i:nth-child(2),.card .cap .mt .gc i:nth-child(5){width:2px}
+.badge{position:absolute;top:6px;left:6px;font-size:9px;font-weight:800;padding:3px 6px;border-radius:5px;letter-spacing:.4px;box-shadow:0 1px 5px rgba(0,0,0,.7)}
+.b4k{background:#78350f;color:#fcd34d;border:1px solid #f59e0b}
+.bbr{background:#1e3a8a;color:#bfdbfe;border:1px solid #3b82f6}
+.bdvd{background:#334155;color:#e2e8f0;border:1px solid #64748b}
 .lent{position:absolute;top:5px;right:5px;font-size:12px;background:rgba(220,38,38,.9);border-radius:999px;width:20px;height:20px;display:flex;align-items:center;justify-content:center}
 .det{display:flex;gap:14px;margin-bottom:14px}
 .det .p{width:38%;max-width:170px;flex-shrink:0}
@@ -96,6 +106,14 @@ header{display:flex;align-items:center;gap:12px}
 .backdrop .ov{position:absolute;inset:0;background:linear-gradient(to top,rgba(15,23,42,.96),rgba(15,23,42,.1) 60%)}
 .backdrop .ttl{position:absolute;left:12px;right:12px;bottom:10px;font-size:18px;font-weight:700;text-shadow:0 2px 8px #000}
 .castrow{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:#94a3b8;margin:14px 0 6px;font-weight:700}
+.sec .lbl:first-of-type{margin-top:4px}
+.mine{border-color:#4c1d95;background:linear-gradient(180deg,#1b1733,#1e293b)}
+.ean{background:#fff;border-radius:8px;padding:8px 6px 4px;margin-bottom:6px;text-align:center}
+.ean svg{width:100%;max-width:280px;height:auto;display:block;margin:0 auto}
+.eanmeta{font-size:12px;color:#cbd5e1;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.eanmeta .okk{color:#4ade80}.eanmeta .bad{color:#fca5a5}
+.norow{font-size:13px;color:#94a3b8;margin-bottom:8px}
 .actor{width:72px;flex-shrink:0;text-align:center}
 .actor img,.actor .noimg{width:72px;height:72px;border-radius:50%;object-fit:cover;background:#334155;display:flex;align-items:center;justify-content:center;font-size:20px}
 .actor .nm{font-size:10px;margin-top:4px;line-height:1.25;color:#cbd5e1}
@@ -263,7 +281,7 @@ const A={
 
   toggleMenu(v){ this.menu=(v===undefined?!this.menu:v); this.render(); },
 
-  goSection(s){ this.section=s; this.menu=false; this.view='list'; this.q=''; this.render(); },
+  goSection(s){ this.section=s; this.menu=false; this.view='list'; this.q=''; this.listScroll=0; this.render(); window.scrollTo(0,0); },
 
   setSort(v){ this.sort=v; this.render(); },
   setGenre(v){ this.genre=v; this.render(); },
@@ -370,14 +388,66 @@ const A={
     });
   },
 
+  hasCode(m){ const c=String(m.barcode||'').replace(/\D/g,''); return c.length>=8 && c!=='000000000000'; },
+
   card(m){
     const img=m.poster?'<img src="'+m.poster+'" loading="lazy">':'<div class="ph">'+esc(m.title)+'</div>';
+    let mt='';
+    if(m.year) mt+='<span>'+m.year+'</span>';
+    if(m.watched&&!m.wish) mt+='<span class="sv" title="Deja vu">&#10003;</span>';
+    if(m.rating) mt+='<span class="st">&#9733;'+m.rating+'</span>';
+    if(this.hasCode(m)) mt+='<span class="gc" title="Code-barres enregistre"><i></i><i></i><i></i><i></i><i></i></span>';
     return '<div class="card" onclick="A.open('+m.id+')">'+img+
       '<span class="badge '+this.fmtClass(m.format)+'">'+m.format+'</span>'+
       (m.isBorrowed?'<span class="lent">P</span>':'')+
       (m.wish?'<span class="wishb">souhait</span>':'')+
-      (m.watched&&!m.wish?'<span class="seen">&#10003;</span>':'')+
-      '<div class="cap">'+esc(m.title)+'</div></div>';
+      '<div class="cap"><div class="t">'+esc(m.title)+'</div>'+
+      (mt?'<div class="mt">'+mt+'</div>':'<div class="mt">&nbsp;</div>')+'</div></div>';
+  },
+
+  EAN_L:['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'],
+  EAN_G:['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'],
+  EAN_R:['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'],
+  EAN_P:['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'],
+
+  eanOk(c){
+    if(!/^[0-9]{13}$/.test(c)) return false;
+    let s=0;
+    for(let i=0;i<12;i++) s+=(+c[i])*(i%2?3:1);
+    return (10-(s%10))%10===(+c[12]);
+  },
+
+  eanSvg(c){
+    if(!/^[0-9]{13}$/.test(c)) return '';
+    const par=this.EAN_P[+c[0]];
+    let bits='101';
+    for(let i=1;i<=6;i++) bits+=(par[i-1]==='L'?this.EAN_L:this.EAN_G)[+c[i]];
+    bits+='01010';
+    for(let i=7;i<=12;i++) bits+=this.EAN_R[+c[i]];
+    bits+='101';
+    const M=2, X0=22, TOP=4, HB=56, HG=64, W=X0+95*M+14;
+    let r='';
+    for(let i=0;i<bits.length;i++){
+      if(bits[i]==='1'){
+        const g=(i<3)||(i>=45&&i<50)||(i>=92);
+        r+='<rect x="'+(X0+i*M)+'" y="'+TOP+'" width="'+M+'" height="'+(g?HG:HB)+'"/>';
+      }
+    }
+    let t='<text x="10" y="74" font-size="12" text-anchor="middle">'+c[0]+'</text>';
+    for(let i=1;i<=6;i++) t+='<text x="'+(X0+3*M+(i-1)*7*M+7)+'" y="74" font-size="12" text-anchor="middle">'+c[i]+'</text>';
+    for(let i=7;i<=12;i++) t+='<text x="'+(X0+50*M+(i-7)*7*M+7)+'" y="74" font-size="12" text-anchor="middle">'+c[i]+'</text>';
+    return '<svg viewBox="0 0 '+W+' 80" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="code barres '+c+'">'+
+      '<rect width="'+W+'" height="80" fill="#fff"/><g fill="#000">'+r+'</g>'+
+      '<g fill="#000" font-family="monospace">'+t+'</g></svg>';
+  },
+
+  eanBlock(m){
+    const c=String(m.barcode||'').replace(/\D/g,'');
+    if(!c||c==='000000000000') return '<div class="norow">Aucun code-barres enregistre pour ce disque.</div>';
+    if(c.length!==13) return '<div class="eanmeta">'+esc(c)+' <span class="bad">('+c.length+' chiffres, un EAN en compte 13)</span></div>';
+    return '<div class="ean">'+this.eanSvg(c)+'</div>'+
+      '<div class="eanmeta">'+c.slice(0,1)+' '+c.slice(1,7)+' '+c.slice(7,13)+
+      (this.eanOk(c)?' <span class="okk">&#10003; cle valide</span>':' <span class="bad">cle de controle incorrecte</span>')+'</div>';
   },
 
   SECTIONS:[
@@ -472,7 +542,7 @@ const A={
       (this.installPrompt?'<div class="sec"><h3>Installer sur l\'appareil</h3>'+
         '<div class="row" style="margin-bottom:8px">Ajoute Ma Cinematheque a ton tiroir d\'applications, en plein ecran.</div>'+
         '<button style="width:100%" onclick="A.install()">Installer l\'application</button></div>':'')+
-      '<div class="sec"><h3>Version</h3><div class="row">v10</div></div>'+
+      '<div class="sec"><h3>Version</h3><div class="row">v11 &middot; 25 decembre 2026</div></div>'+
     '</div>';
   },
 
@@ -524,7 +594,7 @@ const A={
     const m=this.sel;
     const img=m.poster?'<img src="'+m.poster+'">':'<div class="ph">'+esc(m.title)+'</div>';
     let h=this.head('Fiche',esc(m.title))+'<div class="wrap">'+
-      '<button class="ghost" onclick="A.go(\'list\')" style="margin-bottom:12px">Retour</button>'+
+      '<button class="ghost" onclick="A.back()" style="margin-bottom:12px">&#8592; Retour a la liste</button>'+
       (m.backdrop?'<div class="backdrop"><img src="'+m.backdrop+'" loading="lazy"><div class="ov"></div>'+
         '<div class="ttl">'+esc(m.title)+'</div></div>':'')+
       '<div class="det"><div class="p">'+img+'</div><div>'+
@@ -539,49 +609,58 @@ const A={
       '</div>'+
       (m.director?'<div class="row"><b>Realisateur:</b> '+esc(m.director)+'</div>':'')+
       (m.genre?'<div class="row"><b>Genres:</b> '+esc(m.genre)+'</div>':'')+
-      '<div class="sec"><h3>Code-barres (gencod)</h3>'+
-        '<input id="bc" placeholder="13 chiffres au dos du boitier" value="'+esc(m.barcode&&m.barcode!=='000000000000'?m.barcode:'')+'" style="width:100%;margin-bottom:6px">'+
-        '<button class="ghost" style="width:100%" onclick="A.saveBarcode()">Enregistrer le code-barres</button></div>'+
       '</div></div>';
-    if(!m.poster) h+='<div class="sec"><h3>Affiche</h3>'+
-      '<input id="pq" placeholder="Chercher une affiche par titre" value="'+esc(A.cleanTitle(m.title))+'" style="width:100%;margin-bottom:8px">'+
-      '<button style="width:100%" onclick="A.findPoster()">Rechercher l\'affiche</button></div>';
+    const bc=(m.barcode&&String(m.barcode)!=='000000000000')?String(m.barcode):'';
+
+    h+='<div class="sec mine"><h3>Mon exemplaire</h3>'+
+       '<div class="lbl">Format du disque</div>'+
+       '<div class="chips">'+['4K','Blu-ray','DVD'].map(f=>'<span class="chip'+(m.format===f?' on':'')+
+         '" onclick="A.setFormat(\''+f+'\')">'+f+'</span>').join('')+'</div>'+
+       '<div class="lbl">Code-barres (gencod)</div>'+
+       this.eanBlock(m)+
+       '<input id="bc" inputmode="numeric" placeholder="13 chiffres au dos du boitier" value="'+esc(bc)+'" style="width:100%;margin-bottom:6px">'+
+       '<div class="bar"><button class="ghost" style="flex:1" onclick="A.saveBarcode()">Enregistrer</button>'+
+       '<button class="ghost" style="flex:1" onclick="A.scanInto()">Scanner le boitier</button></div>'+
+       '<div class="lbl">Suivi</div>'+
+       '<div class="bar">'+
+         '<button class="'+(m.watched?'ok':'ghost')+'" style="flex:1" onclick="A.toggleWatched()">'+
+           (m.watched?'&#10003; Deja vu':'Marquer comme vu')+'</button>'+
+         '<button class="'+(m.wish?'ok':'ghost')+'" style="flex:1" onclick="A.toggleWish()">'+
+           (m.wish?'&#9733; Dans les souhaits':'Mettre en souhait')+'</button>'+
+       '</div>'+
+       '<div class="lbl">Ma note</div>'+
+       '<div class="stars">'+[1,2,3,4,5].map(s=>'<span onclick="A.rate('+s+')">'+(s<=m.rating?'&#9733;':'&#9734;')+'</span>').join('')+'</div>'+
+       '<div class="lbl">Pret</div>'+
+       (m.isBorrowed
+         ? '<div class="row">Prete a <b style="color:#f87171">'+esc(m.borrowedBy)+'</b></div>'+
+           (m.borrowDate?'<div class="row">Depuis / retour: '+esc(m.borrowDate)+'</div>':'')+
+           '<button class="ok" style="width:100%;margin-top:8px" onclick="A.returnIt()">Marquer comme rendu</button>'
+         : '<input id="who" placeholder="Prete a qui ?" style="width:100%;margin-bottom:8px">'+
+           '<input id="when" placeholder="Date de retour (optionnel)" style="width:100%;margin-bottom:8px">'+
+           '<button style="width:100%" onclick="A.lend()">Enregistrer le pret</button>')+
+       '<div class="lbl">Notes perso</div>'+
+       '<textarea id="nt" rows="3" placeholder="Emplacement, remarques...">'+esc(m.notes)+'</textarea>'+
+       '<button class="ghost" style="width:100%;margin-top:8px" onclick="A.saveNote()">Enregistrer</button>'+
+       '</div>';
+
+    let f='';
+    if(m.synopsis) f+='<div class="lbl">Synopsis</div><div class="row">'+esc(m.synopsis)+'</div>';
     if(m.castList&&m.castList.length){
-      h+='<div class="sec"><h3>Casting</h3><div class="castrow">'+
+      f+='<div class="lbl">Casting</div><div class="castrow">'+
         m.castList.map(a=>'<div class="actor">'+
           (a.p?'<img src="'+a.p+'" loading="lazy">':'<div class="noimg">&#9787;</div>')+
           '<div class="nm">'+esc(a.n)+'</div>'+(a.r?'<div class="rl">'+esc(a.r)+'</div>':'')+
-        '</div>').join('')+'</div></div>';
-    } else if(m.cast) h+='<div class="sec"><h3>Casting</h3><div class="row">'+esc(m.cast)+'</div></div>';
-    if(m.trailer) h+='<div class="sec"><h3>Bande-annonce</h3>'+
+        '</div>').join('')+'</div>';
+    } else if(m.cast) f+='<div class="lbl">Casting</div><div class="row">'+esc(m.cast)+'</div>';
+    if(m.trailer) f+='<div class="lbl">Bande-annonce</div>'+
       '<a href="'+m.trailer+'" target="_blank" rel="noopener" style="text-decoration:none">'+
-      '<button style="width:100%">Voir la bande-annonce</button></a></div>';
-    if(m.synopsis) h+='<div class="sec"><h3>Synopsis</h3><div class="row">'+esc(m.synopsis)+'</div></div>';
-    h+='<div class="sec"><h3>Format du disque</h3><div class="chips">'+
-       ['4K','Blu-ray','DVD'].map(f=>'<span class="chip'+(m.format===f?' on':'')+
-         '" onclick="A.setFormat(\''+f+'\')">'+f+'</span>').join('')+
-       '</div></div>';
-    h+='<div class="sec"><h3>Suivi</h3><div class="bar">'+
-       '<button class="'+(m.watched?'ok':'ghost')+'" style="flex:1" onclick="A.toggleWatched()">'+
-         (m.watched?'&#10003; Deja vu':'Marquer comme vu')+'</button>'+
-       '<button class="'+(m.wish?'ok':'ghost')+'" style="flex:1" onclick="A.toggleWish()">'+
-         (m.wish?'&#9733; Dans les souhaits':'Mettre en souhait')+'</button>'+
-       '</div></div>';
-    h+='<div class="sec"><h3>Ma note</h3><div class="stars">'+
-       [1,2,3,4,5].map(s=>'<span onclick="A.rate('+s+')">'+(s<=m.rating?'&#9733;':'&#9734;')+'</span>').join('')+
-       '</div></div>';
-    h+='<div class="sec"><h3>Pret</h3>'+
-      (m.isBorrowed
-        ? '<div class="row">Prete a <b style="color:#f87171">'+esc(m.borrowedBy)+'</b></div>'+
-          (m.borrowDate?'<div class="row">Depuis / retour: '+esc(m.borrowDate)+'</div>':'')+
-          '<button class="ok" style="width:100%;margin-top:8px" onclick="A.returnIt()">Marquer comme rendu</button>'
-        : '<input id="who" placeholder="Prete a qui ?" style="width:100%;margin-bottom:8px">'+
-          '<input id="when" placeholder="Date de retour (optionnel)" style="width:100%;margin-bottom:8px">'+
-          '<button style="width:100%" onclick="A.lend()">Enregistrer le pret</button>')+
-      '</div>';
-    h+='<div class="sec"><h3>Notes perso</h3>'+
-       '<textarea id="nt" rows="3" placeholder="Emplacement, remarques...">'+esc(m.notes)+'</textarea>'+
-       '<button class="ghost" style="width:100%;margin-top:8px" onclick="A.saveNote()">Enregistrer</button></div>';
+      '<button style="width:100%">Voir la bande-annonce</button></a>';
+    if(f) h+='<div class="sec"><h3>Le film</h3>'+f+'</div>';
+
+    if(!m.poster) h+='<div class="sec"><h3>Affiche</h3>'+
+      '<input id="pq" placeholder="Chercher une affiche par titre" value="'+esc(A.cleanTitle(m.title))+'" style="width:100%;margin-bottom:8px">'+
+      '<button style="width:100%" onclick="A.findPoster()">Rechercher l\'affiche</button></div>';
+
     h+='<button class="danger" style="width:100%" onclick="A.del()">Supprimer de la collection</button></div>';
     return h;
   },
@@ -735,8 +814,32 @@ const A={
   },
 
   setFilter(f){ this.filter=f; this.render(); },
-  go(v){ this.view=v; this.results=[]; this.render(); window.scrollTo(0,0); },
-  open(id){ this.sel=this.movies.find(m=>m.id===id); this.view='detail'; this.render(); window.scrollTo(0,0); this.loadDetails(this.sel); },
+  go(v){ if(v==='list') return this.back();
+    this.view=v; this.results=[]; this.render(); window.scrollTo(0,0); },
+
+  listScroll:0, pushed:false,
+
+  open(id){
+    this.listScroll=window.scrollY||document.documentElement.scrollTop||0;
+    this.sel=this.movies.find(m=>m.id===id); this.view='detail';
+    this.render(); window.scrollTo(0,0);
+    try{ history.pushState({cine:1},''); this.pushed=true; }catch(e){ this.pushed=false; }
+    this.loadDetails(this.sel);
+  },
+
+  back(){
+    if(this.pushed){ this.pushed=false; try{ history.back(); return; }catch(e){} }
+    this.toList();
+  },
+
+  toList(){
+    this.view='list'; this.results=[]; this.render();
+    const y=this.listScroll||0;
+    const jump=()=>window.scrollTo(0,y);
+    jump();
+    if(window.requestAnimationFrame) requestAnimationFrame(jump);
+    setTimeout(jump,80); setTimeout(jump,260);
+  },
   rate(s){ this.sel.rating=(this.sel.rating===s?0:s); this.save(this.sel); this.render(); },
   lend(){
     const w=document.getElementById('who').value.trim();
@@ -880,7 +983,26 @@ const A={
 
   stopScan(){ if(this.reader){ try{this.reader.reset();}catch(e){} } this.scanning=false; this.render(); },
 
+  scanTarget:null,
+
+  scanInto(){ this.scanTarget=this.sel?this.sel.id:null; this.scan(); },
+
+  attachCode(code){
+    const t=this.movies.find(x=>x.id===this.scanTarget);
+    this.scanTarget=null;
+    if(!t) return false;
+    const v=String(code).replace(/\D/g,'');
+    if(!v) return false;
+    const dup=this.movies.find(x=>x!==t && String(x.barcode).replace(/\D/g,'')===v && v!=='000000000000');
+    if(dup && !confirm('Ce code est deja associe a "'+dup.title+'". L\'attribuer quand meme a ce film ?')) return true;
+    t.barcode=v; this.save(t);
+    this.sel=t; this.view='detail'; this.render();
+    setStatus('Code-barres enregistre : '+v);
+    return true;
+  },
+
   async onBarcode(code){
+    if(this.scanTarget && this.attachCode(code)) return;
     code=String(code).replace(/\D/g,'');
     this.lookup={code:code, state:'busy', msg:'Interrogation des bases...', found:null, results:[]};
     this.view='lookup'; this.render();
@@ -945,6 +1067,15 @@ function setStatus(msg,isErr){
   if(!isErr) clearTimeout(s._t), s._t=setTimeout(()=>{s.style.display='none';},2500);
 }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+window.addEventListener('popstate',function(){
+  try{
+    if(A.scanning){ A.stopScan(); return; }
+    if(A.menu){ A.toggleMenu(false); return; }
+    if(A.view==='detail'){ A.pushed=false; A.toList(); return; }
+    if(A.view==='add'||A.view==='lookup'){ A.pushed=false; A.toList(); return; }
+  }catch(e){}
+});
+
 A.init();
 
 if('serviceWorker' in navigator){
