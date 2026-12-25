@@ -542,7 +542,7 @@ const A={
       (this.installPrompt?'<div class="sec"><h3>Installer sur l\'appareil</h3>'+
         '<div class="row" style="margin-bottom:8px">Ajoute Ma Cinematheque a ton tiroir d\'applications, en plein ecran.</div>'+
         '<button style="width:100%" onclick="A.install()">Installer l\'application</button></div>':'')+
-      '<div class="sec"><h3>Version</h3><div class="row">v11 &middot; 25 decembre 2026</div></div>'+
+      '<div class="sec"><h3>Version</h3><div class="row">v12 &middot; 25 decembre 2026</div></div>'+
     '</div>';
   },
 
@@ -764,6 +764,13 @@ const A={
   },
 
   renderScan(){
+    if(this.scanErr) return '<div class="modal"><div class="top"><b>Scanner</b>'+
+      '<button class="danger" onclick="A.stopScan()">Fermer</button></div>'+
+      '<div style="padding:22px;font-size:15px;line-height:1.55;color:#fecaca">'+esc(this.scanErr)+'</div>'+
+      '<div style="padding:0 22px 22px">'+
+      '<button style="width:100%;margin-bottom:8px" onclick="A.retryScan()">Reessayer</button>'+
+      '<button class="ghost" style="width:100%" onclick="A.manualCode()">Saisir le code a la main</button>'+
+      '</div></div>';
     return '<div class="modal"><div class="top"><b>Scanner</b>'+
       '<span class="chip'+(this.burst?' on':'')+'" onclick="A.setBurst(!A.burst)">Rafale</span>'+
       '<button class="danger" onclick="A.stopScan()">Fermer</button></div>'+
@@ -953,27 +960,57 @@ const A={
 
   setBurst(v){ this.burst=v; this.render(); },
 
+  scanErr:'',
+
+  camFail(msg){ this.scanErr=msg; this.scanning=true; this.render(); },
+
+  retryScan(){ this.scanErr=''; this.scanning=false; this.scan(); },
+
   async scan(){
-    if(!window.isSecureContext || !navigator.mediaDevices){
-      setStatus('Camera indisponible hors HTTPS - saisie manuelle',true);
-      this.manualCode(); return;
+    this.scanErr='';
+    if(!window.isSecureContext){
+      return this.camFail("La page n'est pas en https : les navigateurs interdisent la camera. Ouvre le site depuis l'adresse https://neorock88-blip.github.io/cinematheque2/");
+    }
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+      return this.camFail("Ce navigateur n'expose pas la camera aux pages web. Essaie avec Chrome.");
     }
     if(!window.ZXing){
+      setStatus('Chargement du scanner...');
       const s=document.createElement('script');
       s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.19.1/umd/index.min.js';
       s.onload=()=>this.scan();
-      s.onerror=()=>{ setStatus('Librairie scanner injoignable',true); this.manualCode(); };
+      s.onerror=()=>this.camFail("La bibliotheque de scan n'a pas pu etre telechargee. Verifie la connexion, puis reessaie.");
       document.head.appendChild(s); return;
     }
     this.scanning=true; this.render();
     try{
+      // demande explicite : c'est elle qui fait apparaitre la fenetre d'autorisation
+      const probe=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}}});
+      probe.getTracks().forEach(t=>{ try{t.stop();}catch(e){} });
       this.reader=new ZXing.BrowserMultiFormatReader();
-      const devices=await ZXing.BrowserMultiFormatReader.listVideoInputDevices();
-      const back=devices.find(d=>/back|arriere|rear|environment/i.test(d.label))||devices[devices.length-1];
-      this.reader.decodeFromVideoDevice(back?back.deviceId:null,'vid',(res)=>{
+      let id=null;
+      try{
+        const devices=await ZXing.BrowserMultiFormatReader.listVideoInputDevices();
+        const back=devices.find(d=>/back|arriere|rear|environment|dos/i.test(d.label));
+        id=(back||devices[devices.length-1]||{}).deviceId||null;
+      }catch(e){}
+      this.reader.decodeFromVideoDevice(id,'vid',(res)=>{
         if(res){ const code=res.getText(); this.stopScan(); this.onBarcode(code); }
       });
-    }catch(e){ this.stopScan(); setStatus('Camera refusee',true); this.manualCode(); }
+      setStatus('Camera active : cadre le code-barres');
+    }catch(e){
+      const n=(e&&e.name)||'';
+      let msg;
+      if(n==='NotAllowedError'||n==='SecurityError')
+        msg="Acces a la camera refuse pour ce site. Dans Chrome : appuie sur l'icone a gauche de l'adresse (ou le menu de l'application installee) > Autorisations > Camera > Autoriser, puis recharge la page.";
+      else if(n==='NotFoundError'||n==='OverconstrainedError')
+        msg='Aucune camera utilisable detectee sur cet appareil.';
+      else if(n==='NotReadableError')
+        msg='La camera est deja prise par une autre application. Ferme-la, puis reessaie.';
+      else
+        msg='Scanner indisponible : '+(n||(e&&e.message)||'erreur inconnue');
+      this.camFail(msg);
+    }
   },
 
   manualCode(){
@@ -981,7 +1018,7 @@ const A={
     if(c && c.trim()) this.onBarcode(c.trim());
   },
 
-  stopScan(){ if(this.reader){ try{this.reader.reset();}catch(e){} } this.scanning=false; this.render(); },
+  stopScan(){ if(this.reader){ try{this.reader.reset();}catch(e){} } this.scanning=false; this.scanErr=''; this.render(); },
 
   scanTarget:null,
 
