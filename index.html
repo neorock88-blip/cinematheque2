@@ -542,7 +542,7 @@ const A={
       (this.installPrompt?'<div class="sec"><h3>Installer sur l\'appareil</h3>'+
         '<div class="row" style="margin-bottom:8px">Ajoute Ma Cinematheque a ton tiroir d\'applications, en plein ecran.</div>'+
         '<button style="width:100%" onclick="A.install()">Installer l\'application</button></div>':'')+
-      '<div class="sec"><h3>Version</h3><div class="row">v12 &middot; 25 decembre 2026</div></div>'+
+      '<div class="sec"><h3>Version</h3><div class="row">v13 &middot; 26 decembre 2026<br><span style="font-size:11px;color:#94a3b8">Identification des disques : DVDFr.com</span></div></div>'+
     '</div>';
   },
 
@@ -701,6 +701,30 @@ const A={
          '<button style="width:100%" onclick="A.open('+m.id+')">Ouvrir la fiche</button>';
     }
 
+    if(L.state==='dvdfr'){
+      const f=L.fr||{};
+      h+='<div class="sec" style="border-color:#15803d;background:#052e16">'+
+         '<h3 style="color:#86efac">Edition identifiee</h3>'+
+         '<div class="det" style="margin-bottom:0">'+
+         (f.cover?'<div class="p"><img src="'+f.cover+'" alt=""></div>':'')+
+         '<div><b style="font-size:17px">'+esc(f.title)+'</b>'+
+         (f.year?'<div class="row">'+esc(f.year)+'</div>':'')+
+         '<div class="row"><b>'+esc(f.media||f.format)+'</b>'+(f.edition?' &middot; '+esc(f.edition):'')+'</div>'+
+         (f.editeur?'<div class="row">Editeur : '+esc(f.editeur)+'</div>':'')+
+         (f.director?'<div class="row">De '+esc(f.director)+'</div>':'')+
+         (f.runtime?'<div class="row">'+esc(f.runtime)+'</div>':'')+
+         '</div></div></div>'+
+         '<button style="width:100%;margin-bottom:6px" onclick="A.addFromDvdfr()">Ajouter a ma collection</button>'+
+         '<div class="row" style="color:#94a3b8;font-size:11px;margin-bottom:12px">Fiche et jaquette : DVDFr.com</div>';
+      if(L.results&&L.results.length){
+        h+='<div class="row" style="margin-bottom:6px">Ou prendre la fiche TMDB (affiche HD, casting en photos) :</div>'+
+          L.results.map(r=>'<div class="res">'+
+            (r.poster_path?'<img src="https://image.tmdb.org/t/p/w92'+r.poster_path+'">':'')+
+            '<div class="info"><b>'+esc(r.title)+'</b><br>'+(r.release_date||'').slice(0,4)+'</div>'+
+            '<button class="ghost" onclick="A.addFromTmdb('+r.id+')">Prendre</button></div>').join('');
+      }
+    }
+
     if(L.state==='found'){
       h+=this.fmtPicker()+
          '<div class="row" style="margin-bottom:4px">'+esc(L.msg)+'</div>'+
@@ -714,7 +738,7 @@ const A={
 
     if(L.state==='nomatch'||L.state==='unknown'){
       h+='<div class="warn">'+esc(L.msg||'')+
-         (L.raw?'':'<br>Code absent des bases gratuites (frequent pour les editions francaises et les sorties recentes).')+'</div>'+
+         (L.raw?'':'<br>Absent de DVDFr et des bases internationales. Frequent pour les coffrets, les editions promotionnelles et les sorties tres recentes.')+'</div>'+
          '<div class="row" style="margin-bottom:6px">Identifier ce code :</div>'+
          '<div class="bar" style="margin-bottom:10px">'+
            '<button onclick="A.openSearch(\'bluray\')" style="flex:1">Blu-ray.com</button>'+
@@ -1038,6 +1062,105 @@ const A={
     return true;
   },
 
+  // --- DVDFr : base des editions DVD / Blu-ray / UHD sorties en France ---
+  DVDFR_ROUTES:[
+    u=>u,
+    u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+    u=>'https://corsproxy.io/?url='+encodeURIComponent(u)
+  ],
+
+  async dvdfrFetch(path){
+    const target='https://www.dvdfr.com/api/'+path;
+    for(const route of this.DVDFR_ROUTES){
+      try{
+        const r=await fetch(route(target),{cache:'no-store'});
+        if(!r.ok) continue;
+        const t=await r.text();
+        if(!t||t.indexOf('<')<0) continue;
+        const doc=new DOMParser().parseFromString(t,'application/xml');
+        if(doc.getElementsByTagName('parsererror').length) continue;
+        return doc;
+      }catch(e){}
+    }
+    return null;
+  },
+
+  dvdfrFormat(media){
+    const m=String(media||'').toLowerCase();
+    if(/uhd|4k|ultra/.test(m)) return '4K';
+    if(/blu/.test(m)) return 'Blu-ray';
+    return 'DVD';
+  },
+
+  async dvdfrLookup(code){
+    const doc=await this.dvdfrFetch('search.php?gencode='+encodeURIComponent(code));
+    if(!doc) return null;
+    const list=doc.getElementsByTagName('dvd');
+    if(!list.length) return null;
+    const kid=(el,name)=>{
+      if(!el) return null;
+      const cs=el.children||[];
+      for(let i=0;i<cs.length;i++) if(cs[i].tagName===name) return cs[i];
+      return null;
+    };
+    const T=(el,name)=>{ const n=kid(el,name); return n?String(n.textContent||'').trim():''; };
+    let src=list[0];
+    const id=T(src,'id');
+    if(id){
+      const full=await this.dvdfrFetch('dvd.php?id='+encodeURIComponent(id));
+      if(full){
+        const d=full.getElementsByTagName('dvd');
+        src=d.length?d[0]:(full.documentElement||src);
+      }
+    }
+    const titres=kid(src,'titres');
+    const stars=role=>{
+      const box=kid(src,'stars'); if(!box) return [];
+      return Array.from(box.children||[])
+        .filter(s=>s.tagName==='star' && String(s.getAttribute('type')||'').toLowerCase().indexOf(role)>=0)
+        .map(s=>String(s.textContent||'').trim()).filter(Boolean);
+    };
+    const cats=()=>{
+      const box=kid(src,'categories'); if(!box) return [];
+      return Array.from(box.children||[]).map(n=>String(n.textContent||'').trim()).filter(Boolean);
+    };
+    let duree=T(src,'duree');
+    if(/^\d+$/.test(duree)){ const n=+duree; duree=Math.floor(n/60)+':'+String(n%60).padStart(2,'0'); }
+    const title=(titres?T(titres,'fr'):'')||(titres?T(titres,'vo'):'');
+    if(!title) return null;
+    return {
+      id:id, title:title,
+      originalTitle:titres?T(titres,'vo'):'',
+      year:T(src,'annee'), edition:T(src,'edition'), editeur:T(src,'editeur'),
+      cover:T(src,'cover'), media:T(src,'media'), format:this.dvdfrFormat(T(src,'media')),
+      synopsis:T(src,'synopsis'), runtime:duree,
+      director:stars('alisateur').join(', '),
+      cast:stars('acteur').slice(0,6).join(', '),
+      genre:cats().join(', '),
+      url:T(src,'url')
+    };
+  },
+
+  async addFromDvdfr(){
+    const f=this.lookup&&this.lookup.fr;
+    if(!f) return;
+    const nm={
+      id: Math.max(0,...this.movies.map(m=>m.id))+1,
+      title:f.title, originalTitle:f.originalTitle||'',
+      barcode:(this.lookup&&this.lookup.code)||'', imdb:'',
+      year:f.year||'', director:f.director||'', cast:f.cast||'', genre:f.genre||'',
+      runtime:f.runtime||'', synopsis:String(f.synopsis||'').slice(0,600), rating:0,
+      format:f.format||this.newFormat, edition:f.edition||'',
+      notes:f.editeur?('Editeur : '+f.editeur):'', purchaseDate:'',
+      addedDate:new Date().toISOString().slice(0,10),
+      watched:false, isBorrowed:false, borrowedBy:'', borrowDate:'',
+      poster:f.cover||null, dvdfrId:f.id||'', dvdfrUrl:f.url||''
+    };
+    this.movies.push(nm); this.save(nm);
+    if(this.burst){ setStatus(nm.title+' ajoute'); this.scan(); }
+    else this.open(nm.id);
+  },
+
   async onBarcode(code){
     if(this.scanTarget && this.attachCode(code)) return;
     code=String(code).replace(/\D/g,'');
@@ -1048,7 +1171,23 @@ const A={
     const hit=this.movies.find(m=>String(m.barcode).replace(/\D/g,'')===code);
     if(hit){ this.lookup.state='owned'; this.lookup.found=hit; this.render(); return; }
 
-    // 2) code-barres -> nom de produit
+    // 2) DVDFr : la base des editions francaises
+    this.lookup.msg='Recherche dans la base DVDFr...'; this.render();
+    let fr=null;
+    try{ fr=await this.dvdfrLookup(code); }catch(e){}
+    if(fr){
+      this.lookup.state='dvdfr'; this.lookup.fr=fr; this.lookup.query=fr.title;
+      this.newFormat=fr.format; this.render();
+      try{
+        const q='/search/movie?language=fr-FR&query='+encodeURIComponent(this.cleanProduct(fr.title))+(fr.year?'&year='+encodeURIComponent(fr.year):'');
+        const r=await TMDB(q);
+        if(r.ok){ const d=await r.json(); this.lookup.results=(d.results||[]).slice(0,4); this.render(); }
+      }catch(e){}
+      return;
+    }
+
+    // 3) bases generiques de codes-barres
+    this.lookup.msg='Interrogation des bases internationales...'; this.render();
     let raw='';
     for(const src of ['https://api.upcitemdb.com/prod/trial/lookup?upc=',
                       'https://world.openfoodfacts.org/api/v0/product/']){
