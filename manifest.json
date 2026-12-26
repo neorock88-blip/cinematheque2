@@ -1,13 +1,13 @@
 {
-  "name": "Ma Cinémathèque",
-  "short_name": "Cinémathèque",
-  "description": "Collection de Blu-ray, 4K et DVD : scan des codes-barres, fiches, prêts et statistiques.",
+  "name": "Video Club",
+  "short_name": "Video Club",
+  "description": "Mon video club : Blu-ray, 4K et DVD. Scan des codes-barres, fiches, prêts et statistiques.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0f172a",
-  "theme_color": "#4c1d95",
+  "background_color": "#080c18",
+  "theme_color": "#140d2b",
   "lang": "fr",
   "categories": ["entertainment", "utilities"],
   "icons": [
