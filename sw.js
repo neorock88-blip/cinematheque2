@@ -1,4 +1,4 @@
-const SHELL = 'cine-shell-v23';
+const SHELL = 'cine-shell-v24';
 const IMGS  = 'cine-img-v1';
 
 self.addEventListener('install', e => {
@@ -39,10 +39,15 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // le reste (la page elle-meme) : reseau d'abord, cache en secours hors ligne
+  // version.json : jamais de cache, c'est lui qui declenche les mises a jour
+  if (url.origin === location.origin && /version\.json/.test(url.pathname)) return;
+
+  // le reste (la page elle-meme) : reseau d'abord, en contournant le cache HTTP
   if (url.origin === location.origin) {
+    const frais = (req.mode === 'navigate' || /\.(html|js|json)$/.test(url.pathname) || url.pathname.endsWith('/'))
+      ? new Request(req, { cache: 'reload' }) : req;
     e.respondWith(
-      fetch(req).then(res => {
+      fetch(frais).then(res => {
         if (res && res.status === 200) {
           const copy = res.clone();
           caches.open(SHELL).then(c => c.put(req, copy));
