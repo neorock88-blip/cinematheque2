@@ -261,8 +261,9 @@ const A={
   },
 
   counts(){
-    const o={collection:0,wish:0,lent:0,unwatched:0};
+    const o={collection:0,wish:0,lent:0,unwatched:0,todo:0};
     this.movies.forEach(m=>{
+      if(m.pending){ o.todo++; return; }
       if(m.wish){ o.wish++; return; }
       o.collection++;
       if(m.isBorrowed) o.lent++;
@@ -365,6 +366,8 @@ const A={
     const q=this.q.toLowerCase().trim();
     const s=this.section;
     const out=this.movies.filter(m=>{
+      if(s==='todo'){ if(!m.pending) return false; }
+      else if(m.pending) return false;
       if(s==='wish'){ if(!m.wish) return false; }
       else if(m.wish) return false;
       if(s==='lent'&&!m.isBorrowed) return false;
@@ -396,6 +399,7 @@ const A={
     if(m.year) mt+='<span>'+m.year+'</span>';
     if(m.watched&&!m.wish) mt+='<span class="sv" title="Deja vu">&#10003;</span>';
     if(m.rating) mt+='<span class="st">&#9733;'+m.rating+'</span>';
+    if(m.pending) mt+='<span style="color:#fbbf24">a identifier</span>';
     if(this.hasCode(m)) mt+='<span class="gc" title="Code-barres enregistre"><i></i><i></i><i></i><i></i><i></i></span>';
     return '<div class="card" onclick="A.open('+m.id+')">'+img+
       '<span class="badge '+this.fmtClass(m.format)+'">'+m.format+'</span>'+
@@ -455,6 +459,7 @@ const A={
     ['wish','\u2606','Liste de souhaits'],
     ['unwatched','\u25B7','Pas encore vus'],
     ['lent','\u21C4','Pretes'],
+    ['todo','\u003F','A identifier'],
     ['stats','\u25A5','Statistiques'],
     ['settings','\u2699','Reglages']
   ],
@@ -462,7 +467,7 @@ const A={
   drawer(){
     if(!this.menu) return '';
     const c=this.counts();
-    const n={collection:c.collection,wish:c.wish,unwatched:c.unwatched,lent:c.lent,stats:'',settings:''};
+    const n={collection:c.collection,wish:c.wish,unwatched:c.unwatched,lent:c.lent,todo:c.todo,stats:'',settings:''};
     return '<div class="drawer on"><div class="veil" onclick="A.toggleMenu(false)"></div><div class="sheet">'+
       '<div class="dhead"><div class="t">Ma Cinematheque</div>'+
       '<div class="s">'+c.collection+' disques'+(c.wish?' &middot; '+c.wish+' souhaites':'')+'</div></div>'+
@@ -542,19 +547,20 @@ const A={
       (this.installPrompt?'<div class="sec"><h3>Installer sur l\'appareil</h3>'+
         '<div class="row" style="margin-bottom:8px">Ajoute Ma Cinematheque a ton tiroir d\'applications, en plein ecran.</div>'+
         '<button style="width:100%" onclick="A.install()">Installer l\'application</button></div>':'')+
-      '<div class="sec"><h3>Version</h3><div class="row">v13 &middot; 26 decembre 2026<br><span style="font-size:11px;color:#94a3b8">Identification des disques : DVDFr.com</span></div></div>'+
+      '<div class="sec"><h3>Version</h3><div class="row">v14 &middot; 26 decembre 2026</div></div>'+
     '</div>';
   },
 
   renderList(){
     const list=this.visible();
     const c=this.counts();
-    const titles={collection:'Collection',wish:'Liste de souhaits',unwatched:'Pas encore vus',lent:'Pretes'};
+    const titles={collection:'Collection',wish:'Liste de souhaits',unwatched:'Pas encore vus',lent:'Pretes',todo:'A identifier'};
     const subs={
       collection:c.collection+' disques'+(c.lent?' &middot; '+c.lent+' prete(s)':''),
       wish:c.wish+' film(s) souhaite(s)',
       unwatched:c.unwatched+' a decouvrir',
-      lent:c.lent+' chez des amis'
+      lent:c.lent+' chez des amis',
+      todo:c.todo+' code(s) en attente'
     };
     const s=this.section;
     const genres=this.allGenres();
@@ -585,7 +591,8 @@ const A={
 
     h+='<div class="count">'+list.length+' resultat(s)</div>'+
       (list.length?'<div class="grid">'+list.map(m=>this.card(m)).join('')+'</div>'
-        :'<div class="empty">'+(s==='wish'?'Aucun film dans tes souhaits.<br>Ouvre une fiche et appuie sur Ajouter aux souhaits.':'Aucun film ne correspond')+'</div>')+
+        :'<div class="empty">'+(s==='wish'?'Aucun film dans tes souhaits.<br>Ouvre une fiche et appuie sur Ajouter aux souhaits.'
+          :(s==='todo'?'Aucun code en attente.<br>Quand un scan ne trouve rien, mets le code de cote ici : je pourrai les identifier tous d\'un coup.':'Aucun film ne correspond'))+'</div>')+
     '</div>';
     return h;
   },
@@ -748,7 +755,8 @@ const A={
          '</div>'+
          this.fmtPicker()+
          '<input id="mq" placeholder="Titre du film" value="'+esc(L.query||'')+'" style="width:100%;margin-bottom:8px">'+
-         '<button style="width:100%" onclick="A.retryLookup()">Chercher ce titre</button>';
+         '<button style="width:100%;margin-bottom:10px" onclick="A.retryLookup()">Chercher ce titre</button>'+
+         '<button class="ghost" style="width:100%" onclick="A.queueCode(\''+esc(L.code||'')+'\')">Mettre ce code de cote</button>';
     }
     return h+'</div>';
   },
@@ -1141,6 +1149,25 @@ const A={
     };
   },
 
+  queueCode(code){
+    code=String(code||'').replace(/\D/g,'');
+    if(!code) return;
+    const dup=this.movies.find(m=>String(m.barcode).replace(/\D/g,'')===code);
+    if(dup){ this.open(dup.id); return; }
+    const nm={
+      id: Math.max(0,...this.movies.map(m=>m.id))+1,
+      title:'A identifier - '+code, originalTitle:'', barcode:code, imdb:'',
+      year:'', director:'', cast:'', genre:'', runtime:'', synopsis:'', rating:0,
+      format:this.newFormat, edition:'', notes:'', purchaseDate:'',
+      addedDate:new Date().toISOString().slice(0,10),
+      watched:false, isBorrowed:false, borrowedBy:'', borrowDate:'',
+      poster:null, pending:true
+    };
+    this.movies.push(nm); this.save(nm);
+    setStatus('Code mis de cote : '+code);
+    if(this.burst) this.scan(); else this.goSection('todo');
+  },
+
   async addFromDvdfr(){
     const f=this.lookup&&this.lookup.fr;
     if(!f) return;
@@ -1171,23 +1198,8 @@ const A={
     const hit=this.movies.find(m=>String(m.barcode).replace(/\D/g,'')===code);
     if(hit){ this.lookup.state='owned'; this.lookup.found=hit; this.render(); return; }
 
-    // 2) DVDFr : la base des editions francaises
-    this.lookup.msg='Recherche dans la base DVDFr...'; this.render();
-    let fr=null;
-    try{ fr=await this.dvdfrLookup(code); }catch(e){}
-    if(fr){
-      this.lookup.state='dvdfr'; this.lookup.fr=fr; this.lookup.query=fr.title;
-      this.newFormat=fr.format; this.render();
-      try{
-        const q='/search/movie?language=fr-FR&query='+encodeURIComponent(this.cleanProduct(fr.title))+(fr.year?'&year='+encodeURIComponent(fr.year):'');
-        const r=await TMDB(q);
-        if(r.ok){ const d=await r.json(); this.lookup.results=(d.results||[]).slice(0,4); this.render(); }
-      }catch(e){}
-      return;
-    }
-
-    // 3) bases generiques de codes-barres
-    this.lookup.msg='Interrogation des bases internationales...'; this.render();
+    // 2) bases de codes-barres
+    this.lookup.msg='Interrogation des bases...'; this.render();
     let raw='';
     for(const src of ['https://api.upcitemdb.com/prod/trial/lookup?upc=',
                       'https://world.openfoodfacts.org/api/v0/product/']){
