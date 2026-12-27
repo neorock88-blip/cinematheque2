@@ -1,4 +1,4 @@
-const SHELL = 'cine-shell-v24';
+const SHELL = 'cine-shell-v25';
 const IMGS  = 'cine-img-v1';
 
 self.addEventListener('install', e => {
